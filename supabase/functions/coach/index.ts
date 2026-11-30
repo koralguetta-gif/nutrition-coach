@@ -1,8 +1,8 @@
 // Supabase Edge Function entry: wires the coach logic (core.ts) to Postgres and to the Claude API.
-// Secrets: ANTHROPIC_API_KEY (the coach), OPENAI_API_KEY (voice notes, optional),
-// COACH_MODEL and TRANSCRIBE_MODEL (optional overrides).
+// Secrets: ANTHROPIC_API_KEY (the coach). For voice notes, ELEVENLABS_API_KEY or OPENAI_API_KEY
+// (ElevenLabs wins when both are set). COACH_MODEL and TRANSCRIBE_MODEL are optional overrides.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { anthropicCaller, handle, openaiTranscriber, type Row, type Store } from "./core.ts";
+import { anthropicCaller, elevenTranscriber, handle, openaiTranscriber, type Row, type Store } from "./core.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -93,7 +93,10 @@ const deps = {
   store,
   callModel: anthropicCaller(() => Deno.env.get("ANTHROPIC_API_KEY")),
   model: Deno.env.get("COACH_MODEL") || "claude-sonnet-5-5",
-  transcribe: openaiTranscriber(() => Deno.env.get("OPENAI_API_KEY"), Deno.env.get("TRANSCRIBE_MODEL") || "gpt-transcribe"),
+  transcribe: (audio: { media_type: string; data: string }) =>
+    Deno.env.get("ELEVENLABS_API_KEY")
+      ? elevenTranscriber(() => Deno.env.get("ELEVENLABS_API_KEY"), Deno.env.get("TRANSCRIBE_MODEL") || "scribe_v2")(audio)
+      : openaiTranscriber(() => Deno.env.get("OPENAI_API_KEY"), Deno.env.get("TRANSCRIBE_MODEL") || "gpt-transcribe")(audio),
 };
 
 Deno.serve((req: Request) => handle(req, deps));

@@ -19,6 +19,6 @@ Set in the Supabase project, under Edge Functions → Secrets:
 
 - `ANTHROPIC_API_KEY` · required for the coach chat.
 - `COACH_MODEL` · optional, defaults to `claude-sonnet-5-5`.
-- `OPENAI_API_KEY` · optional, turns on voice notes (speech to text). `TRANSCRIBE_MODEL` overrides the model, default `gpt-transcribe`.
+- `ELEVENLABS_API_KEY` or `OPENAI_API_KEY` · optional, turns on voice notes (speech to text). ElevenLabs wins when both are set. `TRANSCRIBE_MODEL` overrides the model (defaults: `scribe_v2`, `gpt-transcribe`).
 
 No personal data lives in this repository. The profile, the agreements with the coach and all logs are in the database.

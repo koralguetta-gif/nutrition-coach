@@ -559,18 +559,52 @@ export function anthropicCaller(getKey: () => string | undefined) {
   };
 }
 
-// Speech to text for voice notes, through OpenAI's transcription endpoint.
-export function openaiTranscriber(getKey: () => string | undefined, model: string) {
-  return async (audio: { media_type: string; data: string }): Promise<string> => {
+type Audio = { media_type: string; data: string };
+
+function audioFile(audio: Audio): { blob: Blob; name: string } {
+  const bytes = Uint8Array.from(atob(audio.data), (c) => c.charCodeAt(0));
+  const t = audio.media_type;
+  const ext = t.includes("webm") ? "webm" : t.includes("ogg") ? "ogg" : t.includes("wav") ? "wav" : "m4a";
+  return { blob: new Blob([bytes], { type: t }), name: "voice." + ext };
+}
+
+const NO_TRANSCRIBE_KEY =
+  "הקלטות עוד לא הופעלו: חסר בשרת מפתח לתמלול. בינתיים אפשר להכתיב עם המיקרופון של המקלדת.";
+
+// Speech to text for voice notes, through ElevenLabs Scribe.
+export function elevenTranscriber(getKey: () => string | undefined, model: string) {
+  return async (audio: Audio): Promise<string> => {
     const key = getKey();
-    if (!key) {
-      throw new HttpError(503, "no_transcribe_key", "הקלטות עוד לא הופעלו: חסר בשרת מפתח לתמלול. בינתיים אפשר להכתיב עם המיקרופון של המקלדת.");
-    }
-    const bytes = Uint8Array.from(atob(audio.data), (c) => c.charCodeAt(0));
-    const t = audio.media_type;
-    const ext = t.includes("webm") ? "webm" : t.includes("ogg") ? "ogg" : t.includes("wav") ? "wav" : "m4a";
+    if (!key) throw new HttpError(503, "no_transcribe_key", NO_TRANSCRIBE_KEY);
+    const f = audioFile(audio);
     const form = new FormData();
-    form.append("file", new Blob([bytes], { type: t }), "voice." + ext);
+    form.append("file", f.blob, f.name);
+    form.append("model_id", model);
+    form.append("language_code", "he");
+    form.append("tag_audio_events", "false");
+    const r = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
+      method: "POST",
+      headers: { "xi-api-key": key },
+      body: form,
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      console.error("transcribe error", r.status, JSON.stringify(data).slice(0, 500));
+      const why = data?.detail?.message || (typeof data?.detail === "string" ? data.detail : "") || r.status;
+      throw new HttpError(502, "transcribe_error", "התמלול נכשל: " + why);
+    }
+    return String(data.text || "").trim();
+  };
+}
+
+// The same, through OpenAI's transcription endpoint.
+export function openaiTranscriber(getKey: () => string | undefined, model: string) {
+  return async (audio: Audio): Promise<string> => {
+    const key = getKey();
+    if (!key) throw new HttpError(503, "no_transcribe_key", NO_TRANSCRIBE_KEY);
+    const f = audioFile(audio);
+    const form = new FormData();
+    form.append("file", f.blob, f.name);
     form.append("model", model);
     form.append("language", "he");
     const r = await fetch("https://api.openai.com/v1/audio/transcriptions", {
