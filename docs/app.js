@@ -97,7 +97,7 @@ async function showLock() {
   root.innerHTML = `
     <form class="center" id="lock" autocomplete="off">
       <div class="grow"></div>
-      <h1>המאמן שלי</h1>
+      <h1>ויקטור</h1>
       <p class="lead">${configured ? 'הקלידי את קוד הכניסה שלך.' : 'בחרי קוד כניסה. הוא נועל את האפליקציה ואת הנתונים שלך, ותצטרכי אותו רק כשנכנסים ממכשיר חדש.'}</p>
       <label class="field"><span>קוד כניסה${configured ? '' : ' (6 תווים לפחות)'}</span>
         <input id="code" type="password" autocomplete="${configured ? 'current-password' : 'new-password'}" required minlength="6"></label>
@@ -192,7 +192,7 @@ function renderOnboard(error = '', into = root) {
       <label class="field"><span>משקל יעד (ק״ג)</span><input data-f="target" inputmode="decimal" placeholder="64" value="${esc(o.target)}"></label>
       <div class="field"><span>קצב ירידה</span>
         <div class="seg">${rates.map(([v, t]) => `<button type="button" data-set="rate" data-v="${v}" class="${+o.rate === v ? 'on' : ''}">${t}<br><small>${v} ק״ג לשבוע</small></button>`).join('')}</div></div>
-      <div class="note">מאוזן הוא הקצב שרוב האנשים מצליחים להתמיד בו. אפשר לשנות בכל רגע בשיחה עם המאמן.</div>`;
+      <div class="note">מאוזן הוא הקצב שרוב האנשים מצליחים להתמיד בו. אפשר לשנות בכל רגע בשיחה עם ויקטור.</div>`;
   } else if (o.step === 2) {
     const conds = [['none', 'אין'], ['pregnant', 'הריון'], ['nursing', 'הנקה'], ['medical', 'מצב רפואי או תרופות קבועות']];
     body = `
@@ -217,9 +217,9 @@ function renderOnboard(error = '', into = root) {
       const end = new Date(); end.setDate(end.getDate() + weeks * 7);
       notes.push(`<div class="note">בקצב הזה מגיעים ל ${kg1(o.target)} ק״ג בעוד כ ${weeks} שבועות, בסביבות ${end.toLocaleDateString('he-IL', { month: 'long', year: 'numeric' })}. בפועל הקצב מאט עם הזמן.</div>`);
     }
-    if (own) notes.push(`<div class="note">לפי החישוב, הקצב שבחרת מתאים ליעד של ${fmt(pl.kcal_target)} קלוריות. המספר שלמעלה הוא שלך, ואפשר לשנות אותו כאן או בשיחה עם המאמן.</div>`);
+    if (own) notes.push(`<div class="note">לפי החישוב, הקצב שבחרת מתאים ליעד של ${fmt(pl.kcal_target)} קלוריות. המספר שלמעלה הוא שלך, ואפשר לשנות אותו כאן או בשיחה עם ויקטור.</div>`);
     if (!own && pl.clipped) notes.push(`<div class="note">הקצב שבחרת היה מוריד אותך מתחת ל ${fmt(pl.floor)} קלוריות ביום, וזה לא בריא. התוכנית נעצרת ברצפה, והקצב בפועל כ ${pl.weekly_rate_kg} ק״ג לשבוע.</div>`);
-    if (o.condition === 'pregnant') notes.push('<div class="note warn">בהריון לא עובדים על ירידה במשקל. התוכנית שומרת על המשקל, והמאמן יעזור לאכול טוב. כל שינוי רק בתיאום עם הרופא.</div>');
+    if (o.condition === 'pregnant') notes.push('<div class="note warn">בהריון לא עובדים על ירידה במשקל. התוכנית שומרת על המשקל, וויקטור יעזור לאכול טוב. כל שינוי רק בתיאום עם הרופא.</div>');
     if (o.condition === 'nursing') notes.push('<div class="note warn">בהנקה יורדים לאט. הקצב הוגבל, וכדאי לתאם עם הרופא או הדיאטנית.</div>');
     if (o.condition === 'medical') notes.push('<div class="note warn">עם מצב רפואי או תרופות קבועות, כדאי להראות את התוכנית לרופא או לדיאטנית לפני שמתחילים.</div>');
     body = `
@@ -330,7 +330,7 @@ function showApp() {
     <main id="view"></main>
     <nav class="tabs">
       <button data-tab="today">${ICON.today}היום</button>
-      <button data-tab="chat">${ICON.chat}המאמן</button>
+      <button data-tab="chat">${ICON.chat}ויקטור</button>
       <button data-tab="progress">${ICON.chart}התקדמות</button>
     </nav>`;
   renderTab();
@@ -402,7 +402,7 @@ function todayHtml() {
     <div class="card"><h3>ארוחות היום</h3>
       ${t.list.length
         ? t.list.map((m) => `<div class="meal"><div class="d">${esc(m.description)}<small>${fmt(m.kcal)} קלוריות · ${fmt(m.protein_g)} ג׳ חלבון</small></div><button class="x" data-del="${m.id}" aria-label="מחיקה">×</button></div>`).join('')
-        : '<p class="muted">עוד לא נרשם כלום. ספרי למאמן מה אכלת, או שלחי לו תמונה.</p>'}
+        : '<p class="muted">עוד לא נרשם כלום. ספרי לוויקטור מה אכלת, או שלחי לו תמונה.</p>'}
     </div>
     <div class="card"><h3>מים</h3>
       <div class="kv"><span>שתית היום</span><span>${(water / 1000).toFixed(2).replace(/\.?0+$/, '') || '0'} מתוך ${waterGoal / 1000} ליטר</span></div>
@@ -453,7 +453,7 @@ function renderChat() {
     </div>` : `<form class="composer in-app" id="composer">
       <label class="round cam" aria-label="תמונה">${ICON.cam}<input id="file" type="file" accept="image/*" hidden></label>
       <button class="round cam" type="button" data-act="rec-start" aria-label="הקלטה" ${st.sending ? 'disabled' : ''}>${ICON.mic}</button>
-      <textarea id="input" rows="1" placeholder="כתבי למאמן…" enterkeyhint="send">${esc(draft)}</textarea>
+      <textarea id="input" rows="1" placeholder="כתבי לוויקטור…" enterkeyhint="send">${esc(draft)}</textarea>
       <button class="round send" type="submit" aria-label="שליחה" ${st.sending ? 'disabled' : ''}>${ICON.send}</button>
     </form>`}`;
   const box = $('#msgs');
@@ -614,7 +614,7 @@ function progressHtml() {
       <div class="kv"><span>ימים שנרשמו</span><span>${logged.length} מתוך 7</span></div>
       <div class="kv"><span>צעדים, ממוצע יומי</span><span>${stepsAvg == null ? '–' : fmt(stepsAvg)}</span></div>
     </div>
-    <button class="btn ghost" data-ask="איך אני מתקדמת? תן לי סיכום קצר של השבוע האחרון ומה כדאי לשפר.">סיכום שבועי מהמאמן</button>`;
+    <button class="btn ghost" data-ask="איך אני מתקדמת? תן לי סיכום קצר של השבוע האחרון ומה כדאי לשפר.">סיכום שבועי מוויקטור</button>`;
 }
 
 // ---------- settings ----------
@@ -635,7 +635,7 @@ async function showSettings() {
         ${(d.foods || []).length
           ? d.foods.map((f) => `<div class="meal"><div class="d">${esc(f.name)}<small>ל ${esc(f.per)}: ${fmt(f.kcal)} קלוריות${f.protein_g != null ? ` · ${fmt(f.protein_g)} ג׳ חלבון` : ''}</small>${f.note ? `<small>${esc(f.note)}</small>` : ''}</div><button class="x" data-delfood="${f.id}" aria-label="מחיקה">×</button></div>`).join('')
           : '<p class="muted">עוד אין כאן כלום.</p>'}
-        <p class="muted" style="font-size:14px;margin-top:10px">כדי להוסיף: שלחי למאמן תמונה של תווית, או ספרי לו מתכון עם המשקלים, ובקשי ממנו לשמור. מאז הוא יחשב לפי המספרים האלה ולא לפי הערכה.</p>
+        <p class="muted" style="font-size:14px;margin-top:10px">כדי להוסיף: שלחי לוויקטור תמונה של תווית, או ספרי לו מתכון עם המשקלים, ובקשי ממנו לשמור. מאז הוא יחשב לפי המספרים האלה ולא לפי הערכה.</p>
       </div>
       <div class="card"><h3>חיבור Apple Watch</h3>
         <p>הנתונים מגיעים מאפליקציית הבריאות באייפון דרך קיצור קטן. מגדירים פעם אחת, כחמש דקות.</p>
@@ -657,10 +657,10 @@ async function showSettings() {
         <p class="muted" style="font-size:14px">אייפון נעול לא נותן לקרוא נתוני בריאות, ולכן האוטומציה תעבוד רק כשהטלפון פתוח באותה שעה. הכפתור "סנכרון עכשיו" במסך היום עובד תמיד.</p>
         <a class="btn ghost small" style="margin-top:10px" href="shortcuts://run-shortcut?name=${SHORTCUT}">סנכרון עכשיו</a>
       </div>
-      <div class="card"><h3>המאמן ב-Apple Watch</h3>
-        <p>קיצור קטן שמאפשר לדבר עם המאמן מהשעון ולקבל תשובה קצרה על המסך.</p>
+      <div class="card"><h3>ויקטור ב-Apple Watch</h3>
+        <p>קיצור קטן שמאפשר לדבר עם ויקטור מהשעון ולקבל תשובה קצרה על המסך.</p>
         <ol class="guide">
-          <li>באפליקציית קיצורים, קיצור חדש בשם <code>Coach</code>.</li>
+          <li>באפליקציית קיצורים, קיצור חדש בשם <b>ויקטור</b>.</li>
           <li>פעולה ראשונה: <b>הכתבת מלל</b> (Dictate Text). בשפה בחרי עברית.</li>
           <li>פעולה שנייה: <b>קבלת תוכן של כתובת אינטרנט</b>, עם אותה כתובת ואותו טוקן כמו בקיצור הסנכרון. שיטה POST, בקשת גוף JSON, ושלושה שדות מלל:
             <br><code>action</code> ← <code>ask</code>
@@ -669,10 +669,10 @@ async function showSettings() {
           <li>פעולה שלישית: <b>הצגת תוצאה</b> (Show Result).</li>
           <li>בפרטי הקיצור (ⓘ) הדליקי את <b>הצג ב-Apple Watch</b>.</li>
         </ol>
-        <p class="muted" style="font-size:14px">מה שנאמר לשעון נרשם ומופיע גם כאן, בשיחה עם המאמן.</p>
+        <p class="muted" style="font-size:14px">מה שנאמר לשעון נרשם ומופיע גם כאן, בשיחה עם ויקטור.</p>
       </div>
       <div class="card"><h3>חשבון</h3>
-        <p class="muted" style="font-size:14px;margin-bottom:10px">המאמן נותן הכוונה תזונתית כללית, ואינו תחליף לרופא או לדיאטנית.</p>
+        <p class="muted" style="font-size:14px;margin-bottom:10px">ויקטור נותן הכוונה תזונתית כללית, ואינו תחליף לרופא או לדיאטנית.</p>
         <button class="btn ghost small" data-act="logout">יציאה מהמכשיר הזה</button>
       </div>
     </div>`;
