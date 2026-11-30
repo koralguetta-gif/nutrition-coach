@@ -1,0 +1,97 @@
+// Supabase Edge Function entry: wires the coach logic (core.ts) to Postgres and to the Claude API.
+// Secrets expected: ANTHROPIC_API_KEY (required for chat), COACH_MODEL (optional).
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { anthropicCaller, handle, type Row, type Store } from "./core.ts";
+
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+function ok<T>(r: { data: T; error: { message: string } | null }): T {
+  if (r.error) throw new Error(r.error.message);
+  return r.data;
+}
+
+const numify = (rows: Row[], keys: string[]) =>
+  rows.map((r) => {
+    const o = { ...r };
+    for (const k of keys) if (o[k] != null) o[k] = Number(o[k]);
+    return o;
+  });
+
+const store: Store = {
+  async getConfig(key) {
+    const row = ok(await sb.from("app_config").select("value").eq("key", key).maybeSingle());
+    return row?.value ?? null;
+  },
+  async setConfig(key, value) {
+    ok(await sb.from("app_config").upsert({ key, value, updated_at: new Date().toISOString() }));
+  },
+  async addSession(hash) {
+    ok(await sb.from("sessions").insert({ token_hash: hash }));
+  },
+  async hasSession(hash) {
+    const row = ok(await sb.from("sessions").select("token_hash").eq("token_hash", hash).maybeSingle());
+    return !!row;
+  },
+  async deleteSession(hash) {
+    ok(await sb.from("sessions").delete().eq("token_hash", hash));
+  },
+  async getProfile() {
+    const row = ok(await sb.from("profile").select("data, plan").eq("id", 1).maybeSingle());
+    return row ? { data: row.data, plan: row.plan } : null;
+  },
+  async saveProfile(data, plan) {
+    ok(await sb.from("profile").upsert({ id: 1, data, plan, updated_at: new Date().toISOString() }));
+  },
+  async upsertWeight(day, kg, source) {
+    ok(await sb.from("weights").upsert({ day, kg, source }));
+  },
+  async listWeights(fromDay) {
+    const rows = ok(await sb.from("weights").select("day, kg, source").gte("day", fromDay).order("day"));
+    return numify(rows ?? [], ["kg"]);
+  },
+  async addMeal(meal) {
+    const row = ok(await sb.from("meals").insert(meal).select().single());
+    return numify([row], ["protein_g", "carbs_g", "fat_g"])[0];
+  },
+  async deleteMeal(id) {
+    ok(await sb.from("meals").delete().eq("id", id));
+  },
+  async listMeals(fromDay, toDay) {
+    const rows = ok(
+      await sb.from("meals").select("id, day, eaten_at, description, kcal, protein_g, carbs_g, fat_g")
+        .gte("day", fromDay).lte("day", toDay).order("eaten_at"),
+    );
+    return numify(rows ?? [], ["protein_g", "carbs_g", "fat_g"]);
+  },
+  async upsertHealth(day, fields) {
+    ok(await sb.from("health_daily").upsert({ day, ...fields, updated_at: new Date().toISOString() }));
+  },
+  async listHealth(fromDay) {
+    return ok(await sb.from("health_daily").select("*").gte("day", fromDay).order("day")) ?? [];
+  },
+  async addMessage(role, text, hadImage) {
+    ok(await sb.from("messages").insert({ role, text, had_image: hadImage }));
+  },
+  async listMessages(limit) {
+    const rows = ok(
+      await sb.from("messages").select("id, created_at, role, text, had_image").order("id", { ascending: false }).limit(limit),
+    );
+    return (rows ?? []).reverse();
+  },
+  async addNote(note) {
+    ok(await sb.from("notes").insert({ note }));
+  },
+  async listNotes() {
+    return ok(await sb.from("notes").select("id, note").order("id")) ?? [];
+  },
+};
+
+const deps = {
+  store,
+  callModel: anthropicCaller(() => Deno.env.get("ANTHROPIC_API_KEY")),
+  model: Deno.env.get("COACH_MODEL") || "claude-opus-5-5",
+};
+
+Deno.serve((req: Request) => handle(req, deps));
