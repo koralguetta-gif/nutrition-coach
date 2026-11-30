@@ -73,3 +73,17 @@ alter table notes enable row level security;
 
 -- 002: water tracking lives next to the daily watch numbers
 alter table health_daily add column if not exists water_ml int;
+
+-- 003: her own foods (labels, recipes, regular dishes)
+create table if not exists foods (
+  id bigint generated always as identity primary key,
+  name text not null unique,
+  per text not null default '100 גרם',
+  kcal numeric(7,1) not null,
+  protein_g numeric(6,1),
+  carbs_g numeric(6,1),
+  fat_g numeric(6,1),
+  note text,
+  updated_at timestamptz not null default now()
+);
+alter table foods enable row level security;

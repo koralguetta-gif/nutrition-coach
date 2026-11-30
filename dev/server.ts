@@ -19,6 +19,7 @@ const db = {
   health: new Map<string, Row>(),
   messages: [] as Row[],
   notes: [] as Row[],
+  foods: [] as Row[],
   seq: 1,
 };
 
@@ -41,6 +42,15 @@ const store: Store = {
   async listMessages(limit) { return db.messages.slice(-limit); },
   async addNote(note) { db.notes.push({ id: db.seq++, note }); },
   async listNotes() { return db.notes; },
+  async listFoods() { return [...db.foods].sort((a, b) => a.name.localeCompare(b.name)); },
+  async saveFood(food) {
+    const old = db.foods.find((f) => f.name === food.name);
+    if (old) return Object.assign(old, food);
+    const row = { id: db.seq++, ...food };
+    db.foods.push(row);
+    return row;
+  },
+  async deleteFood(id) { db.foods = db.foods.filter((f) => f.id !== id); },
 };
 
 // Scripted stand-in for Claude: logs a meal when the message says "אכלתי", otherwise answers plainly.
@@ -50,6 +60,12 @@ async function fakeModel(body: Row): Promise<Row> {
   const toolResult = blocks.find((b) => b.type === "tool_result");
   if (toolResult) return { stop_reason: "end_turn", content: [{ type: "text", text: "רשמתי. " + toolResult.content }] };
   const text = blocks.filter((b) => b.type === "text").map((b) => b.text).join(" ");
+  if (text.includes("תשמור")) {
+    return {
+      stop_reason: "tool_use",
+      content: [{ type: "tool_use", id: "toolu_food", name: "save_food", input: { name: "גבינה לבנה 5% (בדיקה)", per: "100 גרם", kcal: 96, protein_g: 9.5, note: "גביע של 250 גרם" } }],
+    };
+  }
   if (text.includes("אכלתי") || blocks.some((b) => b.type === "image")) {
     return {
       stop_reason: "tool_use",

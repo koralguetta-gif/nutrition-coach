@@ -397,6 +397,7 @@ function todayHtml() {
       <button class="chip" data-prefill="אכלתי ">אכלתי…</button>
       <button class="chip" data-prefill="בא לי ">בא לי…</button>
       <button class="chip" data-prefill="יש לי בבית ">יש לי בבית…</button>
+      <button class="chip" data-prefill="תשמור ברשימת המאכלים שלי: ">לשמור מאכל…</button>
     </div>
     <div class="card"><h3>ארוחות היום</h3>
       ${t.list.length
@@ -630,20 +631,26 @@ async function showSettings() {
         <div class="kv"><span>קצב מתוכנן</span><span>${plan.weekly_rate_kg} ק״ג לשבוע</span></div>
         <button class="btn ghost small" style="margin-top:12px" data-act="edit-profile">עדכון פרטים ויעד</button>
       </div>
+      <div class="card"><h3>המאכלים שלי</h3>
+        ${(d.foods || []).length
+          ? d.foods.map((f) => `<div class="meal"><div class="d">${esc(f.name)}<small>ל ${esc(f.per)}: ${fmt(f.kcal)} קלוריות${f.protein_g != null ? ` · ${fmt(f.protein_g)} ג׳ חלבון` : ''}</small>${f.note ? `<small>${esc(f.note)}</small>` : ''}</div><button class="x" data-delfood="${f.id}" aria-label="מחיקה">×</button></div>`).join('')
+          : '<p class="muted">עוד אין כאן כלום.</p>'}
+        <p class="muted" style="font-size:14px;margin-top:10px">כדי להוסיף: שלחי למאמן תמונה של תווית, או ספרי לו מתכון עם המשקלים, ובקשי ממנו לשמור. מאז הוא יחשב לפי המספרים האלה ולא לפי הערכה.</p>
+      </div>
       <div class="card"><h3>חיבור Apple Watch</h3>
         <p>הנתונים מגיעים מאפליקציית הבריאות באייפון דרך קיצור קטן. מגדירים פעם אחת, כחמש דקות.</p>
         <ol class="guide">
           <li>פתחי את אפליקציית <b>קיצורים</b> (Shortcuts), לחצי <b>+</b>, וקראי לקיצור <code>${SHORTCUT}</code>.</li>
-          <li>הוסיפי פעולה <b>Find Health Samples</b> (חיפוש דגימות בריאות). ב Type בחרי <b>Steps</b> (צעדים), והוסיפי מסנן: Start Date ← <b>is today</b>.</li>
-          <li>הוסיפי עוד פעולה זהה, הפעם עם Type <b>Active Energy</b> (אנרגיה פעילה), ואותו מסנן של היום.</li>
+          <li>הוסיפי פעולה <b>Find Health Samples</b> (חיפוש דגימות בריאות). ב Type בחרי <b>Steps</b> (צעדים), והוסיפי מסנן: Start Date ← <b>is today</b>. מתחתיה הוסיפי פעולה <b>Calculate Statistics</b> (חישוב נתונים סטטיסטיים) ובחרי בה <b>Sum</b> (סכום).</li>
+          <li>הוסיפי שוב את אותן שתי פעולות, הפעם עם Type <b>Active Energy</b> (אנרגיה פעילה) ואותו מסנן של היום.</li>
           <li>הוסיפי פעולה <b>Get Contents of URL</b> (קבלת תוכן של כתובת), והדביקי את הכתובת:
             <div class="copy"><code id="s-url">${esc(new URL(API, location.href).href)}</code><button class="btn small" data-copy="s-url">העתקה</button></div>
             פתחי את החץ שבפעולה, שני את Method ל <b>POST</b>, ב Request Body בחרי <b>JSON</b>, והוסיפי ארבעה שדות מסוג Text:
             <br><code>action</code> ← <code>health</code>
             <br><code>token</code> ← הקוד הזה:
             <div class="copy"><code id="s-token">טוען…</code><button class="btn small" data-copy="s-token">העתקה</button></div>
-            <code>steps</code> ← בחרי את המשתנה Health Samples של שלב 2
-            <br><code>active</code> ← בחרי את המשתנה Health Samples של שלב 3</li>
+            <code>steps</code> ← Select Variable, ואז הקישי על התוצאה של הסכום הראשון
+            <br><code>active</code> ← Select Variable, ואז הקישי על התוצאה של הסכום השני</li>
           <li>הריצי את הקיצור פעם אחת (▶) ואשרי לו גישה לנתוני הבריאות. חזרי לכאן, ובמסך היום יופיעו הצעדים.</li>
           <li>כדי שזה יקרה לבד: לשונית <b>Automation</b> ← <b>+</b> ← Time of Day ← 21:00, Daily ← <b>Run Immediately</b> ← בחרי ${SHORTCUT}.</li>
         </ol>
@@ -665,9 +672,18 @@ async function showSettings() {
 
 // ---------- events ----------
 document.addEventListener('click', async (ev) => {
-  const el = ev.target.closest('[data-act],[data-tab],[data-set],[data-ask],[data-prefill],[data-del],[data-copy],[data-water]');
+  const el = ev.target.closest('[data-act],[data-tab],[data-set],[data-ask],[data-prefill],[data-del],[data-copy],[data-water],[data-delfood]');
   if (!el) return;
   const ds = el.dataset;
+  if (ds.delfood) {
+    el.disabled = true;
+    try {
+      st.data = await api('delete_food', { id: +ds.delfood });
+      document.querySelector('.sheet')?.remove();
+      showSettings();
+    } catch (e) { toast(e.message); el.disabled = false; }
+    return;
+  }
   if (ds.water) {
     try { st.data = await api('add_water', { ml: +ds.water }); renderTab(); } catch (e) { toast(e.message); }
     return;
@@ -675,7 +691,7 @@ document.addEventListener('click', async (ev) => {
   if (ds.tab) { st.tab = ds.tab; return renderTab(); }
   if (ds.set) { readOnboardFields(); st.ob[ds.set] = ds.set === 'rate' ? +ds.v : ds.v; return renderOnboard(); }
   if (ds.ask) return sendChat(ds.ask);
-  if (ds.prefill) { st.tab = 'chat'; st.draft = ds.prefill; renderTab(); const i = $('#input'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
+  if (ds.prefill) { document.querySelector('.sheet')?.remove(); st.tab = 'chat'; st.draft = ds.prefill; renderTab(); const i = $('#input'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
   if (ds.del) {
     el.disabled = true;
     try { st.data = await api('delete_meal', { id: +ds.del }); renderTab(); } catch (e) { toast(e.message); el.disabled = false; }

@@ -22,6 +22,9 @@ export interface Store {
   listMessages(limit: number): Promise<Row[]>; // oldest first
   addNote(note: string): Promise<void>;
   listNotes(): Promise<Row[]>;
+  listFoods(): Promise<Row[]>;
+  saveFood(food: Row): Promise<Row>; // adds, or replaces the food with the same name
+  deleteFood(id: number): Promise<void>;
 }
 
 export interface Deps {
@@ -133,12 +136,13 @@ const lastOf = (v: unknown) => {
 // ---------- state ----------
 
 async function buildState(store: Store, today: string): Promise<Row> {
-  const [prof, meals, weights, health, messages] = await Promise.all([
+  const [prof, meals, weights, health, messages, foods] = await Promise.all([
     store.getProfile(),
     store.listMeals(addDays(today, -13), today),
     store.listWeights(addDays(today, -365)),
     store.listHealth(addDays(today, -30)),
     store.listMessages(60),
+    store.listFoods(),
   ]);
   return {
     today,
@@ -148,7 +152,23 @@ async function buildState(store: Store, today: string): Promise<Row> {
     weights,
     health,
     messages,
+    foods,
   };
+}
+
+// Her own foods: products by their label, her recipes, her regular dishes. Exact numbers, not estimates.
+function foodsBlock(foods: Row[]): string {
+  const lines = ["המאכלים שלה (ערכים מדויקים שהיא שמרה, גוברים על כל הערכה)"];
+  for (const f of foods) {
+    const macros = [
+      `${f.kcal} קל׳`,
+      f.protein_g != null ? `${f.protein_g} ג׳ חלבון` : "",
+      f.carbs_g != null ? `${f.carbs_g} ג׳ פחמימה` : "",
+      f.fat_g != null ? `${f.fat_g} ג׳ שומן` : "",
+    ].filter(Boolean).join(", ");
+    lines.push(`[${f.id}] ${f.name} · ל ${f.per}: ${macros}${f.note ? " · " + f.note : ""}`);
+  }
+  return lines.join("\n");
 }
 
 function totals(meals: Row[], day: string) {
@@ -197,6 +217,7 @@ const COACH_PROMPT = `אתה המאמן התזונתי האישי של המשת�
 - "היום" הוא התאריך שבבלוק הנתונים. ארוחה מאתמול נרשמת עם day של אתמול.
 - כשבלוק הנתונים אומר שאין נתוני שעון, לא ממציאים אותם.
 - מים: כשהיא מספרת ששתתה, log_water. היעד היומי מופיע בבלוק הנתונים.
+- המאכלים שלה: כשהיא שולחת תמונה של תווית, מספרת מתכון עם משקלים, או מבקשת לשמור מאכל, save_food. מוצר נשמר ל 100 גרם לפי התווית. מתכון נשמר למנה אחת שלה, ובהערה ההרכב ולכמה מנות הסיר מתחלק. מנה קבועה במסעדה נשמרת למנה. כשמאכל מהרשימה שלה מופיע בשיחה, משתמשים בערכים שלו ולא בהערכה, ואומרים שזה מהרשימה.
 - אם מופיע בהמשך בלוק "ההסכמות עם המשתמשת", זה מה שסוכם איתה אישית, והוא גובר על ההנחיות הכלליות כאן, חוץ מגבולות הבטיחות.
 
 גבולות בטיחות
@@ -271,6 +292,33 @@ const TOOLS = [
         reason: { type: "string" },
       },
       required: ["reason"],
+    },
+  },
+  {
+    name: "save_food",
+    description:
+      "שמירת מאכל ברשימת המאכלים שלה: מוצר לפי התווית, מתכון שלה, או מנה קבועה במקום שהיא אוכלת בו. שם שכבר קיים מתעדכן.",
+    input_schema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "שם קצר וברור, כולל מותג או מקום כשיש. למשל: גבינה לבנה 5% תנובה" },
+        per: { type: "string", description: "לאיזו כמות הערכים: 100 גרם, מנה (כ 350 גרם), יחידה (60 גרם)" },
+        kcal: { type: "number" },
+        protein_g: { type: "number" },
+        carbs_g: { type: "number" },
+        fat_g: { type: "number" },
+        note: { type: "string", description: "למתכון: ההרכב במשקלים ולכמה מנות. למוצר: גודל האריזה או יחידה." },
+      },
+      required: ["name", "per", "kcal"],
+    },
+  },
+  {
+    name: "delete_food",
+    description: "מחיקת מאכל מרשימת המאכלים שלה, לפי המזהה שברשימה.",
+    input_schema: {
+      type: "object",
+      properties: { id: { type: "number" } },
+      required: ["id"],
     },
   },
   {
@@ -449,6 +497,27 @@ async function runTool(store: Store, name: string, input: Row, today: string): P
     await store.saveProfile(prof.data, plan);
     return `עודכן: ${changed.join(", ")}.`;
   }
+  if (name === "save_food") {
+    const fname = String(input.name || "").trim().slice(0, 80);
+    const kcal = num(input.kcal, 0, 5000);
+    if (!fname || kcal == null) return "שגיאה: חסר שם או קלוריות.";
+    const row = await store.saveFood({
+      name: fname,
+      per: String(input.per || "100 גרם").trim().slice(0, 60),
+      kcal: Math.round(kcal * 10) / 10,
+      protein_g: num(input.protein_g, 0, 500),
+      carbs_g: num(input.carbs_g, 0, 1000),
+      fat_g: num(input.fat_g, 0, 500),
+      note: String(input.note || "").trim().slice(0, 500) || null,
+    });
+    return `נשמר ברשימת המאכלים שלה (מזהה ${row.id}): ${fname}, ${row.kcal} קלוריות ל ${row.per}.`;
+  }
+  if (name === "delete_food") {
+    const id = num(input.id, 1, 1e12);
+    if (id == null) return "שגיאה: מזהה לא תקין.";
+    await store.deleteFood(id);
+    return "נמחק מהרשימה.";
+  }
   if (name === "remember") {
     const note = String(input.note || "").slice(0, 400);
     if (!note) return "שגיאה: הערה ריקה.";
@@ -500,6 +569,8 @@ async function chat(deps: Deps, body: Row, today: string): Promise<Row> {
   const playbook = String((await store.getConfig("playbook"))?.text || "").trim();
   const system: Row[] = [{ type: "text", text: COACH_PROMPT }];
   if (playbook) system.push({ type: "text", text: "ההסכמות עם המשתמשת\n\n" + playbook });
+  const foods = await store.listFoods();
+  if (foods.length) system.push({ type: "text", text: foodsBlock(foods) });
   system[system.length - 1].cache_control = { type: "ephemeral" };
   system.push({
     type: "text",
@@ -762,6 +833,13 @@ async function route(req: Request, deps: Deps): Promise<Row> {
       const id = num(body.id, 1, 1e12);
       if (id == null) throw new HttpError(400, "bad_id", "מזהה לא תקין");
       await store.deleteMeal(id);
+      return buildState(store, today);
+    }
+
+    case "delete_food": {
+      const id = num(body.id, 1, 1e12);
+      if (id == null) throw new HttpError(400, "bad_id", "מזהה לא תקין");
+      await store.deleteFood(id);
       return buildState(store, today);
     }
 

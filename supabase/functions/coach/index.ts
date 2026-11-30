@@ -87,6 +87,19 @@ const store: Store = {
   async listNotes() {
     return ok(await sb.from("notes").select("id, note").order("id")) ?? [];
   },
+  async listFoods() {
+    const rows = ok(await sb.from("foods").select("id, name, per, kcal, protein_g, carbs_g, fat_g, note").order("name"));
+    return numify(rows ?? [], ["kcal", "protein_g", "carbs_g", "fat_g"]);
+  },
+  async saveFood(food) {
+    const row = ok(
+      await sb.from("foods").upsert({ ...food, updated_at: new Date().toISOString() }, { onConflict: "name" }).select().single(),
+    );
+    return numify([row], ["kcal", "protein_g", "carbs_g", "fat_g"])[0];
+  },
+  async deleteFood(id) {
+    ok(await sb.from("foods").delete().eq("id", id));
+  },
 };
 
 const deps = {
