@@ -244,66 +244,56 @@ const COACH_PROMPT = `אתה המאמן התזונתי האישי של המשת�
 
 הערכת קלוריות: ערכים מציאותיים של מנות בישראל (פיתה, לאפה, בגט, אוכל רחוב, מוצרי חלב לפי אחוז שומן). במנות מסעדה ורחוב עדיף לטעות מעט כלפי מעלה.`;
 
+// Tool descriptions are in English on purpose: Hebrew costs about three times the tokens,
+// and these are read by the model on every message. The coach still answers in Hebrew.
 const TOOLS = [
   {
     name: "log_meal",
-    description:
-      "רישום של משהו שהיא כבר אכלה או שתתה. לא לשימוש על אוכל שהיא רק שוקלת לאכול. מחזיר את סך היום אחרי הרישום.",
+    description: "Log food or drink she has already had (never something she is only considering). Returns the day's totals.",
     input_schema: {
       type: "object",
       properties: {
-        description: { type: "string", description: "תיאור קצר בעברית, כולל כמות. למשל: שווארמה בפיתה עם סלט" },
-        kcal: { type: "number", description: "הערכת קלוריות" },
-        protein_g: { type: "number", description: "הערכת חלבון בגרמים" },
+        description: { type: "string", description: "Short Hebrew description with the amount" },
+        kcal: { type: "number" },
+        protein_g: { type: "number" },
         carbs_g: { type: "number" },
         fat_g: { type: "number" },
-        day: { type: "string", description: "YYYY-MM-DD. להשמיט כשמדובר בהיום." },
+        day: { type: "string", description: "YYYY-MM-DD, only when it is not today" },
       },
       required: ["description", "kcal", "protein_g"],
     },
   },
   {
     name: "delete_meal",
-    description: "מחיקת ארוחה שנרשמה בטעות, לפי המזהה שבבלוק הנתונים. לתיקון: מוחקים ורושמים מחדש.",
-    input_schema: {
-      type: "object",
-      properties: { id: { type: "number" } },
-      required: ["id"],
-    },
+    description: "Delete a logged meal by its id from the data block. To correct a meal: delete, then log again.",
+    input_schema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] },
   },
   {
     name: "log_weight",
-    description: "רישום שקילה בקילוגרמים.",
+    description: "Log a weigh-in in kilograms.",
     input_schema: {
       type: "object",
-      properties: {
-        kg: { type: "number" },
-        day: { type: "string", description: "YYYY-MM-DD. להשמיט כשמדובר בהיום." },
-      },
+      properties: { kg: { type: "number" }, day: { type: "string", description: "YYYY-MM-DD, only when it is not today" } },
       required: ["kg"],
     },
   },
   {
     name: "log_water",
-    description: "רישום מים ששתתה, במיליליטר. כוס היא כ 250. מספר שלילי מתקן רישום שגוי.",
-    input_schema: {
-      type: "object",
-      properties: { ml: { type: "number" } },
-      required: ["ml"],
-    },
+    description: "Log water in millilitres (a glass is about 250). A negative number undoes a wrong entry.",
+    input_schema: { type: "object", properties: { ml: { type: "number" } }, required: ["ml"] },
   },
   {
     name: "set_targets",
-    description: "עדכון יעדי התוכנית. רק אחרי שהיא הסכימה לשינוי במפורש.",
+    description: "Change plan targets. Only after she explicitly agreed to the change.",
     input_schema: {
       type: "object",
       properties: {
-        kcal_target: { type: "number", description: "יעד קלוריות יומי" },
-        protein_target: { type: "number", description: "יעד חלבון יומי בגרמים" },
+        kcal_target: { type: "number", description: "Daily calories" },
+        protein_target: { type: "number", description: "Daily protein, grams" },
         target_weight_kg: { type: "number" },
-        weekly_rate_kg: { type: "number", description: "קצב ירידה מתוכנן בק״ג לשבוע" },
-        friday_kcal: { type: "number", description: "יעד קלוריות ליום שישי, אם שונה משאר השבוע" },
-        saturday_kcal: { type: "number", description: "יעד קלוריות לשבת, אם שונה משאר השבוע" },
+        weekly_rate_kg: { type: "number" },
+        friday_kcal: { type: "number" },
+        saturday_kcal: { type: "number" },
         reason: { type: "string" },
       },
       required: ["reason"],
@@ -311,48 +301,35 @@ const TOOLS = [
   },
   {
     name: "save_food",
-    description:
-      "שמירת מאכל ברשימת המאכלים שלה: מוצר לפי התווית, מתכון שלה, או מנה קבועה במקום שהיא אוכלת בו. שם שכבר קיים מתעדכן.",
+    description: "Save to her own foods list: a product by its label, her recipe, or her regular dish somewhere. An existing name is updated.",
     input_schema: {
       type: "object",
       properties: {
-        name: { type: "string", description: "שם קצר וברור, כולל מותג או מקום כשיש. למשל: גבינה לבנה 5% תנובה" },
-        per: { type: "string", description: "לאיזו כמות הערכים: 100 גרם, מנה (כ 350 גרם), יחידה (60 גרם)" },
+        name: { type: "string", description: "Short Hebrew name, with brand or place when relevant" },
+        per: { type: "string", description: "Hebrew: what the values are for, e.g. 100 גרם, מנה (כ 350 גרם)" },
         kcal: { type: "number" },
         protein_g: { type: "number" },
         carbs_g: { type: "number" },
         fat_g: { type: "number" },
-        note: { type: "string", description: "למתכון: ההרכב במשקלים ולכמה מנות. למוצר: גודל האריזה או יחידה." },
+        note: { type: "string", description: "Hebrew. Recipe: ingredients with weights and servings. Product: pack or unit size." },
       },
       required: ["name", "per", "kcal"],
     },
   },
   {
     name: "delete_food",
-    description: "מחיקת מאכל מרשימת המאכלים שלה, לפי המזהה שברשימה.",
-    input_schema: {
-      type: "object",
-      properties: { id: { type: "number" } },
-      required: ["id"],
-    },
+    description: "Delete an item from her foods list by id.",
+    input_schema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] },
   },
   {
     name: "lookup",
-    description: "קריאת נושא מהידע השמור עליה, לפי המזהה שברשימת 'ידע לשליפה'. רק כשהשיחה נוגעת בנושא.",
-    input_schema: {
-      type: "object",
-      properties: { slug: { type: "string" } },
-      required: ["slug"],
-    },
+    description: "Read a stored topic by its slug from the lookup list. Only when the conversation actually touches it.",
+    input_schema: { type: "object", properties: { slug: { type: "string" } }, required: ["slug"] },
   },
   {
     name: "remember",
-    description: "שמירת עובדה קבועה עליה לשיחות הבאות: העדפה, אילוץ, הרגל, סדר יום.",
-    input_schema: {
-      type: "object",
-      properties: { note: { type: "string" } },
-      required: ["note"],
-    },
+    description: "Save a lasting fact about her for future conversations, in Hebrew: a preference, constraint, habit or routine.",
+    input_schema: { type: "object", properties: { note: { type: "string" } }, required: ["note"] },
   },
 ];
 
@@ -620,7 +597,8 @@ async function chat(deps: Deps, body: Row, today: string): Promise<Row> {
   }
   const foods = await store.listFoods();
   if (foods.length) system.push({ type: "text", text: foodsBlock(foods) });
-  system[system.length - 1].cache_control = { type: "ephemeral" };
+  // One hour instead of the default five minutes: her messages come in sittings spread over the day.
+  system[system.length - 1].cache_control = { type: "ephemeral", ttl: "1h" };
   system.push({
     type: "text",
     text: snapshot(prof, today, String(body.now || "").slice(0, 60), meals, weights, health, notes),
