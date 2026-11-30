@@ -18,6 +18,7 @@ Then open http://localhost:4173. Without `ANTHROPIC_API_KEY` in the environment 
 Set in the Supabase project, under Edge Functions → Secrets:
 
 - `ANTHROPIC_API_KEY` · required for the coach chat.
-- `COACH_MODEL` · optional, defaults to `claude-opus-5-5`.
+- `COACH_MODEL` · optional, defaults to `claude-sonnet-5-5`.
+- `OPENAI_API_KEY` · optional, turns on voice notes (speech to text). `TRANSCRIBE_MODEL` overrides the model, default `gpt-transcribe`.
 
 No personal data lives in this repository. The profile, the agreements with the coach and all logs are in the database.

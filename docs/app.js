@@ -61,6 +61,7 @@ const ICON = {
   chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M6 15l4-4 3 3 5-6"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
   cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 
@@ -434,7 +435,7 @@ function renderChat() {
         const text = m.had_image && m.text === '📷' ? '📷 תמונה' : m.text;
         return `<div class="msg ${m.role}">${img}${m.role === 'assistant' ? rich(text) : esc(text)}</div>`;
       }).join('')
-    : `<div class="empty-chat"><b>אני כאן</b>ספרי לי מה אכלת, שאלי אם משהו נכנס ביום שלך,<br>או שלחי תמונה של הצלחת.</div>`;
+    : `<div class="empty-chat"><b>אני כאן</b>ספרי לי מה אכלת, שאלי אם משהו נכנס ביום שלך,<br>בכתב, בהקלטה או בתמונה של הצלחת.</div>`;
   const draft = $('#input')?.value || st.draft || '';
   st.draft = '';
   view.innerHTML = `
@@ -444,11 +445,16 @@ function renderChat() {
       <button class="chip" data-prefill="יש לי בבית ">יש לי בבית…</button>
       <button class="chip" data-prefill="בא לי ">בא לי…</button></div>`}
     ${st.image ? `<div class="preview"><img src="${st.image.preview}" alt=""><span>תמונה מצורפת</span><button class="icon-btn" data-act="drop-image" aria-label="הסרה">${ICON.close}</button></div>` : ''}
-    <form class="composer in-app" id="composer">
+    ${st.rec ? `<div class="composer in-app recbar">
+      <button class="btn ghost small" data-act="rec-cancel">ביטול</button>
+      <div class="rec-time"><i></i><span id="rec-time">0:00</span></div>
+      <button class="round send" data-act="rec-send" aria-label="שליחת ההקלטה">${ICON.send}</button>
+    </div>` : `<form class="composer in-app" id="composer">
       <label class="round cam" aria-label="תמונה">${ICON.cam}<input id="file" type="file" accept="image/*" hidden></label>
+      <button class="round cam" type="button" data-act="rec-start" aria-label="הקלטה" ${st.sending ? 'disabled' : ''}>${ICON.mic}</button>
       <textarea id="input" rows="1" placeholder="כתבי למאמן…" enterkeyhint="send">${esc(draft)}</textarea>
       <button class="round send" type="submit" aria-label="שליחה" ${st.sending ? 'disabled' : ''}>${ICON.send}</button>
-    </form>`;
+    </form>`}`;
   const box = $('#msgs');
   box.scrollTop = box.scrollHeight;
   autoGrow($('#input'));
@@ -477,26 +483,74 @@ function fileToImage(file) {
   });
 }
 
-async function sendChat(text) {
+async function sendChat(text, audio) {
   text = (text || '').trim();
-  const image = st.image;
-  if (st.sending || (!text && !image)) return;
+  const image = audio ? null : st.image;
+  if (st.sending || (!text && !image && !audio)) return;
   st.sending = true;
-  st.image = null;
-  st.local = [{ role: 'user', text, preview: image?.preview }, { role: 'typing' }];
+  if (!audio) st.image = null;
+  st.local = [{ role: 'user', text: audio ? '🎤 הקלטה…' : text, preview: image?.preview }, { role: 'typing' }];
   if (st.tab !== 'chat') { st.tab = 'chat'; renderTab(); } else { const i = $('#input'); if (i) i.value = ''; renderChat(); }
   try {
     const now = new Date().toLocaleString('he-IL', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
-    const res = await api('chat', { text, now, image: image ? { media_type: image.media_type, data: image.data } : undefined });
+    const res = await api('chat', { text, now, audio, image: image ? { media_type: image.media_type, data: image.data } : undefined });
     st.data = res.state;
     st.loadedAt = Date.now();
     st.local = [];
   } catch (e) {
-    st.local = [{ role: 'user', text, preview: image?.preview }, { role: 'fail', text: e.message }];
-    st.draft = text;
-    st.image = image;
+    st.local = [{ role: 'user', text: audio ? '🎤 הקלטה' : text, preview: image?.preview }, { role: 'fail', text: e.message }];
+    if (!audio) { st.draft = text; st.image = image; }
   }
   st.sending = false;
+  if (st.tab === 'chat') renderChat();
+}
+
+// ---------- voice notes ----------
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result).split(',')[1]);
+    fr.onerror = () => reject(new Error('לא הצלחתי לקרוא את ההקלטה.'));
+    fr.readAsDataURL(blob);
+  });
+}
+
+async function startRec() {
+  if (st.rec || st.sending) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('אין כאן הקלטה. אפשר להכתיב עם המיקרופון של המקלדת.');
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast('אין גישה למיקרופון. צריך לאשר אותה בהגדרות.'); }
+  const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+  const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 48000 } : undefined);
+  const chunks = [];
+  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  recorder.start();
+  st.rec = { recorder, chunks, stream, started: Date.now(), timer: setInterval(tickRec, 500) };
+  if (st.tab === 'chat') renderChat();
+}
+
+function tickRec() {
+  const r = st.rec, el = $('#rec-time');
+  if (!r) return;
+  const s = Math.floor((Date.now() - r.started) / 1000);
+  if (el) el.textContent = `${Math.floor(s / 60)}:${pad(s % 60)}`;
+  if (s >= 120) stopRec(true); // two minutes is plenty for one message
+}
+
+function stopRec(send) {
+  const r = st.rec;
+  if (!r) return;
+  clearInterval(r.timer);
+  st.rec = null;
+  r.recorder.onstop = async () => {
+    r.stream.getTracks().forEach((t) => t.stop());
+    if (!send) return;
+    const type = (r.recorder.mimeType || 'audio/mp4').split(';')[0];
+    const blob = new Blob(r.chunks, { type });
+    if (blob.size < 2000) return toast('ההקלטה קצרה מדי.');
+    try { sendChat('', { media_type: type, data: await blobToBase64(blob) }); } catch (e) { toast(e.message); }
+  };
+  r.recorder.stop();
   if (st.tab === 'chat') renderChat();
 }
 
@@ -643,6 +697,9 @@ document.addEventListener('click', async (ev) => {
     case 'close-sheet': return el.closest('.sheet').remove();
     case 'edit-profile': document.querySelector('.sheet')?.remove(); return showOnboard(true);
     case 'drop-image': st.image = null; return renderChat();
+    case 'rec-start': return startRec();
+    case 'rec-cancel': return stopRec(false);
+    case 'rec-send': return stopRec(true);
     case 'logout':
       try { await api('logout'); } catch {}
       document.querySelector('.sheet')?.remove();

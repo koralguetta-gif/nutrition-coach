@@ -28,6 +28,7 @@ export interface Deps {
   store: Store;
   callModel: (body: Row) => Promise<Row>;
   model: string;
+  transcribe?: (audio: { media_type: string; data: string }) => Promise<string>;
 }
 
 class HttpError extends Error {
@@ -459,7 +460,14 @@ async function runTool(store: Store, name: string, input: Row, today: string): P
 
 async function chat(deps: Deps, body: Row, today: string): Promise<Row> {
   const { store } = deps;
-  const text = String(body.text || "").trim().slice(0, 4000);
+  let text = String(body.text || "").trim().slice(0, 4000);
+  // A voice note: turn it into text first, then treat it like any typed message.
+  const voice = body.audio;
+  if (!text && voice && typeof voice.data === "string" && voice.data.length < 8_000_000 && /^audio\//.test(String(voice.media_type))) {
+    if (!deps.transcribe) throw new HttpError(503, "no_transcribe_key", "הקלטות עוד לא הופעלו בשרת");
+    text = (await deps.transcribe({ media_type: String(voice.media_type), data: voice.data })).slice(0, 4000);
+    if (!text) throw new HttpError(422, "empty_audio", "לא הצלחתי לשמוע מה נאמר. נסי להקליט שוב.");
+  }
   const img = body.image;
   const image = img && typeof img.data === "string" && img.data.length < 7_000_000 &&
       /^image\/(jpeg|png|webp|gif)$/.test(String(img.media_type))
@@ -548,6 +556,34 @@ export function anthropicCaller(getKey: () => string | undefined) {
       throw new HttpError(502, code, msg);
     }
     return data;
+  };
+}
+
+// Speech to text for voice notes, through OpenAI's transcription endpoint.
+export function openaiTranscriber(getKey: () => string | undefined, model: string) {
+  return async (audio: { media_type: string; data: string }): Promise<string> => {
+    const key = getKey();
+    if (!key) {
+      throw new HttpError(503, "no_transcribe_key", "הקלטות עוד לא הופעלו: חסר בשרת מפתח לתמלול. בינתיים אפשר להכתיב עם המיקרופון של המקלדת.");
+    }
+    const bytes = Uint8Array.from(atob(audio.data), (c) => c.charCodeAt(0));
+    const t = audio.media_type;
+    const ext = t.includes("webm") ? "webm" : t.includes("ogg") ? "ogg" : t.includes("wav") ? "wav" : "m4a";
+    const form = new FormData();
+    form.append("file", new Blob([bytes], { type: t }), "voice." + ext);
+    form.append("model", model);
+    form.append("language", "he");
+    const r = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { authorization: "Bearer " + key },
+      body: form,
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      console.error("transcribe error", r.status, JSON.stringify(data).slice(0, 500));
+      throw new HttpError(502, "transcribe_error", "התמלול נכשל: " + (data?.error?.message || r.status));
+    }
+    return String(data.text || "").trim();
   };
 }
 

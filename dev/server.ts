@@ -60,7 +60,12 @@ async function fakeModel(body: Row): Promise<Row> {
 }
 
 const callModel = process.env.ANTHROPIC_API_KEY ? anthropicCaller(() => process.env.ANTHROPIC_API_KEY) : fakeModel;
-const deps = { store, callModel, model: process.env.COACH_MODEL || "claude-opus-5-5" };
+const deps = {
+  store,
+  callModel,
+  model: process.env.COACH_MODEL || "claude-sonnet-5-5",
+  transcribe: async () => "אכלתי חביתה עם ירקות (תמלול בדיקה)",
+};
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",

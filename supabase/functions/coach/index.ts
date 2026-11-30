@@ -1,7 +1,8 @@
 // Supabase Edge Function entry: wires the coach logic (core.ts) to Postgres and to the Claude API.
-// Secrets expected: ANTHROPIC_API_KEY (required for chat), COACH_MODEL (optional).
+// Secrets: ANTHROPIC_API_KEY (the coach), OPENAI_API_KEY (voice notes, optional),
+// COACH_MODEL and TRANSCRIBE_MODEL (optional overrides).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { anthropicCaller, handle, type Row, type Store } from "./core.ts";
+import { anthropicCaller, handle, openaiTranscriber, type Row, type Store } from "./core.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -91,7 +92,8 @@ const store: Store = {
 const deps = {
   store,
   callModel: anthropicCaller(() => Deno.env.get("ANTHROPIC_API_KEY")),
-  model: Deno.env.get("COACH_MODEL") || "claude-opus-5-5",
+  model: Deno.env.get("COACH_MODEL") || "claude-sonnet-5-5",
+  transcribe: openaiTranscriber(() => Deno.env.get("OPENAI_API_KEY"), Deno.env.get("TRANSCRIBE_MODEL") || "gpt-transcribe"),
 };
 
 Deno.serve((req: Request) => handle(req, deps));
