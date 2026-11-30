@@ -25,6 +25,9 @@ export interface Store {
   listFoods(): Promise<Row[]>;
   saveFood(food: Row): Promise<Row>; // adds, or replaces the food with the same name
   deleteFood(id: number): Promise<void>;
+  listKnowledge(): Promise<Row[]>; // slug, title, summary, auto_days · without the body
+  getKnowledge(slug: string): Promise<string | null>;
+  addUsage(day: string, usage: Row): Promise<void>; // adds to the day's token counters
 }
 
 export interface Deps {
@@ -229,6 +232,7 @@ const COACH_PROMPT = `אתה המאמן התזונתי האישי של המשת�
 - מים: כשהיא מספרת ששתתה, log_water.
 - המאכלים שלה: כשהיא שולחת תמונה של תווית, מספרת מתכון עם משקלים, או מבקשת לשמור מאכל, save_food. מוצר נשמר ל 100 גרם לפי התווית. מתכון נשמר למנה אחת שלה, ובהערה ההרכב ולכמה מנות הסיר מתחלק. מנה קבועה במסעדה נשמרת למנה. כשמאכל מהרשימה שלה מופיע בשיחה, משתמשים בערכים שלו ולא בהערכה.
 - בלוק הנתונים והתשובות שחוזרות מהכלים (סך היום, מה נשאר) הם בשבילך, כדי שתדע את המצב. לא מקריאים אותם.
+- ידע לשליפה: אם מופיעה בהמשך רשימת נושאים כזו, קוראים נושא עם lookup רק כשהשיחה באמת נוגעת בו, ולפני שעונים עליו. לא שולפים סתם, ולא שולפים נושא שכבר מופיע כאן במלואו.
 - אם מופיע בהמשך בלוק "ההסכמות עם המשתמשת", זה מה שסוכם איתה אישית, והוא גובר על ההנחיות הכלליות כאן, חוץ מגבולות הבטיחות.
 
 גבולות בטיחות
@@ -330,6 +334,15 @@ const TOOLS = [
       type: "object",
       properties: { id: { type: "number" } },
       required: ["id"],
+    },
+  },
+  {
+    name: "lookup",
+    description: "קריאת נושא מהידע השמור עליה, לפי המזהה שברשימת 'ידע לשליפה'. רק כשהשיחה נוגעת בנושא.",
+    input_schema: {
+      type: "object",
+      properties: { slug: { type: "string" } },
+      required: ["slug"],
     },
   },
   {
@@ -529,6 +542,10 @@ async function runTool(store: Store, name: string, input: Row, today: string): P
     await store.deleteFood(id);
     return "נמחק מהרשימה.";
   }
+  if (name === "lookup") {
+    const body = await store.getKnowledge(String(input.slug || "").trim());
+    return body || "אין נושא כזה ברשימה.";
+  }
   if (name === "remember") {
     const note = String(input.note || "").slice(0, 400);
     if (!note) return "שגיאה: הערה ריקה.";
@@ -558,7 +575,7 @@ async function chat(deps: Deps, body: Row, today: string): Promise<Row> {
   if (!prof) throw new HttpError(400, "no_profile", "צריך למלא פרופיל קודם");
 
   const [history, meals, weights, health, notes] = await Promise.all([
-    store.listMessages(24),
+    store.listMessages(12),
     store.listMeals(addDays(today, -7), today),
     store.listWeights(addDays(today, -120)),
     store.listHealth(addDays(today, -7)),
@@ -582,6 +599,25 @@ async function chat(deps: Deps, body: Row, today: string): Promise<Row> {
   const custom = String((await store.getConfig("coach_prompt"))?.text || "").trim();
   const system: Row[] = [{ type: "text", text: custom || COACH_PROMPT }];
   if (playbook) system.push({ type: "text", text: "ההסכמות עם המשתמשת\n\n" + playbook });
+  // Heavier knowledge stays in the database. A topic is spelled out only on the weekdays it is marked for
+  // (the Shabbat rules from Thursday to Saturday); otherwise the coach sees one line and can ask for it.
+  const topics = await store.listKnowledge();
+  if (topics.length) {
+    const weekday = new Date(today + "T12:00:00Z").getUTCDay();
+    const open = topics.filter((k) => Array.isArray(k.auto_days) && k.auto_days.includes(weekday));
+    const closed = topics.filter((k) => !open.includes(k));
+    for (const k of open) {
+      const body = await store.getKnowledge(k.slug);
+      if (body) system.push({ type: "text", text: `${k.title}\n\n${body}` });
+    }
+    if (closed.length) {
+      system.push({
+        type: "text",
+        text: "ידע לשליפה עם lookup, רק כשהשיחה נוגעת בנושא:\n" +
+          closed.map((k) => `- ${k.slug} · ${k.title}: ${k.summary}`).join("\n"),
+      });
+    }
+  }
   const foods = await store.listFoods();
   if (foods.length) system.push({ type: "text", text: foodsBlock(foods) });
   system[system.length - 1].cache_control = { type: "ephemeral" };
@@ -597,8 +633,15 @@ async function chat(deps: Deps, body: Row, today: string): Promise<Row> {
   }
 
   const parts: string[] = [];
+  const usage = { calls: 0, input: 0, cache_write: 0, cache_read: 0, output: 0 };
   for (let turn = 0; turn < 6; turn++) {
     const res = await deps.callModel({ model: deps.model, max_tokens: 1500, system, tools: TOOLS, messages });
+    const u = res.usage || {};
+    usage.calls++;
+    usage.input += u.input_tokens || 0;
+    usage.cache_write += u.cache_creation_input_tokens || 0;
+    usage.cache_read += u.cache_read_input_tokens || 0;
+    usage.output += u.output_tokens || 0;
     const blocks: Row[] = Array.isArray(res.content) ? res.content : [];
     for (const b of blocks) if (b.type === "text" && b.text?.trim()) parts.push(b.text.trim());
     if (res.stop_reason !== "tool_use") break;
@@ -617,6 +660,11 @@ async function chat(deps: Deps, body: Row, today: string): Promise<Row> {
     messages.push({ role: "user", content: results });
   }
 
+  try {
+    await store.addUsage(today, usage);
+  } catch (e) {
+    console.error("usage log failed", e); // never let bookkeeping break an answer
+  }
   const reply = parts.join("\n\n") || "לא הצלחתי לנסח תשובה, נסי שוב.";
   await store.addMessage("user", text || "📷", !!image);
   await store.addMessage("assistant", reply, false);

@@ -51,6 +51,9 @@ const store: Store = {
     return row;
   },
   async deleteFood(id) { db.foods = db.foods.filter((f) => f.id !== id); },
+  async listKnowledge() { return []; },
+  async getKnowledge() { return null; },
+  async addUsage() {},
 };
 
 // Scripted stand-in for Claude: logs a meal when the message says "אכלתי", otherwise answers plainly.

@@ -100,6 +100,26 @@ const store: Store = {
   async deleteFood(id) {
     ok(await sb.from("foods").delete().eq("id", id));
   },
+  async listKnowledge() {
+    return ok(await sb.from("knowledge").select("slug, title, summary, auto_days").order("slug")) ?? [];
+  },
+  async getKnowledge(slug) {
+    const row = ok(await sb.from("knowledge").select("body").eq("slug", slug).maybeSingle());
+    return row?.body ?? null;
+  },
+  async addUsage(day, u) {
+    const row = ok(await sb.from("usage_daily").select("*").eq("day", day).maybeSingle());
+    ok(
+      await sb.from("usage_daily").upsert({
+        day,
+        calls: (row?.calls ?? 0) + u.calls,
+        input_tokens: (row?.input_tokens ?? 0) + u.input,
+        cache_write_tokens: (row?.cache_write_tokens ?? 0) + u.cache_write,
+        cache_read_tokens: (row?.cache_read_tokens ?? 0) + u.cache_read,
+        output_tokens: (row?.output_tokens ?? 0) + u.output,
+      }),
+    );
+  },
 };
 
 const deps = {

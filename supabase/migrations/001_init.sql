@@ -87,3 +87,23 @@ create table if not exists foods (
   updated_at timestamptz not null default now()
 );
 alter table foods enable row level security;
+
+-- 004: knowledge the coach reads on demand, and daily token counters
+create table if not exists knowledge (
+  slug text primary key,
+  title text not null,
+  summary text not null,
+  body text not null,
+  auto_days int[] not null default '{}',
+  updated_at timestamptz not null default now()
+);
+create table if not exists usage_daily (
+  day date primary key,
+  calls int not null default 0,
+  input_tokens bigint not null default 0,
+  cache_write_tokens bigint not null default 0,
+  cache_read_tokens bigint not null default 0,
+  output_tokens bigint not null default 0
+);
+alter table knowledge enable row level security;
+alter table usage_daily enable row level security;
