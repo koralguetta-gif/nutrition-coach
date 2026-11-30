@@ -576,6 +576,12 @@ async function chat(deps: Deps, body: Row, today: string): Promise<Row> {
     type: "text",
     text: snapshot(prof, today, String(body.now || "").slice(0, 60), meals, weights, health, notes),
   });
+  if (body.watch) {
+    system.push({
+      type: "text",
+      text: "ההודעה הזו נאמרה לשעון ותוצג על מסך קטן. לענות ב 1 עד 2 משפטים קצרים, בלי כוכביות, בלי רשימות ובלי שורות ריקות.",
+    });
+  }
 
   const parts: string[] = [];
   for (let turn = 0; turn < 6; turn++) {
@@ -781,6 +787,26 @@ async function route(req: Request, deps: Deps): Promise<Row> {
     return { ok: true, day, saved: { ...fields, ...(weight != null ? { weight } : {}) } };
   }
 
+  if (action === "ask") {
+    // A spoken question from a Shortcut on the Apple Watch: same token as the health sync, plain text back.
+    const cfg = await store.getConfig("health_token");
+    const token = String(body.token || "").trim();
+    if (!cfg?.token || !sameString(token, cfg.token)) throw new HttpError(401, "bad_token", "bad token");
+    try {
+      const prof = await store.getProfile();
+      const tz = prof?.data?.tz || "Asia/Jerusalem";
+      let now = "";
+      try {
+        now = new Intl.DateTimeFormat("he-IL", { timeZone: tz, weekday: "long", hour: "2-digit", minute: "2-digit" }).format(new Date());
+      } catch { /* an unknown time zone only costs the coach the time of day */ }
+      const out = await chat(deps, { text: body.text, now, watch: true }, dayInZone(tz));
+      return { __text: out.reply };
+    } catch (e) {
+      if (e instanceof HttpError) return { __text: e.message };
+      throw e;
+    }
+  }
+
   // --- everything below needs a session ---
   const sessionHash = await requireSession(req, store);
   const today = typeof body.today === "string" && DAY_RE.test(body.today) ? body.today : dayInZone("Asia/Jerusalem");
@@ -879,7 +905,11 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   try {
-    return json(await route(req, deps));
+    const out = await route(req, deps);
+    if (typeof out.__text === "string") {
+      return new Response(out.__text, { headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    return json(out);
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.code, message: e.message }, e.status);
     console.error("coach error", e);

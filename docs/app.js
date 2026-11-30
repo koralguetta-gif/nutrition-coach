@@ -657,6 +657,20 @@ async function showSettings() {
         <p class="muted" style="font-size:14px">אייפון נעול לא נותן לקרוא נתוני בריאות, ולכן האוטומציה תעבוד רק כשהטלפון פתוח באותה שעה. הכפתור "סנכרון עכשיו" במסך היום עובד תמיד.</p>
         <a class="btn ghost small" style="margin-top:10px" href="shortcuts://run-shortcut?name=${SHORTCUT}">סנכרון עכשיו</a>
       </div>
+      <div class="card"><h3>המאמן ב-Apple Watch</h3>
+        <p>קיצור קטן שמאפשר לדבר עם המאמן מהשעון ולקבל תשובה קצרה על המסך.</p>
+        <ol class="guide">
+          <li>באפליקציית קיצורים, קיצור חדש בשם <code>Coach</code>.</li>
+          <li>פעולה ראשונה: <b>הכתבת מלל</b> (Dictate Text). בשפה בחרי עברית.</li>
+          <li>פעולה שנייה: <b>קבלת תוכן של כתובת אינטרנט</b>, עם אותה כתובת ואותו טוקן כמו בקיצור הסנכרון. שיטה POST, בקשת גוף JSON, ושלושה שדות מלל:
+            <br><code>action</code> ← <code>ask</code>
+            <br><code>token</code> ← הטוקן
+            <br><code>text</code> ← בחירת משתנה, ואז המלל המוכתב</li>
+          <li>פעולה שלישית: <b>הצגת תוצאה</b> (Show Result).</li>
+          <li>בפרטי הקיצור (ⓘ) הדליקי את <b>הצג ב-Apple Watch</b>.</li>
+        </ol>
+        <p class="muted" style="font-size:14px">מה שנאמר לשעון נרשם ומופיע גם כאן, בשיחה עם המאמן.</p>
+      </div>
       <div class="card"><h3>חשבון</h3>
         <p class="muted" style="font-size:14px;margin-bottom:10px">המאמן נותן הכוונה תזונתית כללית, ואינו תחליף לרופא או לדיאטנית.</p>
         <button class="btn ghost small" data-act="logout">יציאה מהמכשיר הזה</button>
