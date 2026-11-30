@@ -716,7 +716,12 @@ async function route(req: Request, deps: Deps): Promise<Row> {
   } catch {
     throw new HttpError(400, "bad_json", "בקשה לא תקינה");
   }
-  const action = String(body.action || "");
+  // The iOS Shortcut is typed by hand on a phone keyboard: forgive capital letters and stray spaces.
+  for (const k of Object.keys(body)) {
+    const low = k.trim().toLowerCase();
+    if (low !== k && body[low] === undefined) body[low] = body[k];
+  }
+  const action = String(body.action || "").trim().toLowerCase();
 
   // --- no session needed ---
   if (action === "status") {
