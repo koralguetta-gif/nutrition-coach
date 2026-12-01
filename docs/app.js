@@ -641,7 +641,7 @@ async function showSettings() {
         <p>הנתונים מגיעים מאפליקציית הבריאות באייפון דרך קיצור קטן. מגדירים פעם אחת, כחמש דקות.</p>
         <ol class="guide">
           <li>פתחי את אפליקציית <b>קיצורים</b> (Shortcuts), לחצי <b>+</b>, וקראי לקיצור <code>${SHORTCUT}</code>.</li>
-          <li>הוסיפי פעולה <b>Find Health Samples</b> (חיפוש דגימות בריאות). ב Type בחרי <b>Steps</b> (צעדים), והוסיפי מסנן: Start Date ← <b>is today</b>. מתחתיה הוסיפי פעולה <b>Calculate Statistics</b> (חישוב נתונים סטטיסטיים) ובחרי בה <b>Sum</b> (סכום).</li>
+          <li>הוסיפי פעולה <b>Find Health Samples</b> (חיפוש דגימות בריאות). ב Type בחרי <b>Steps</b> (צעדים), והוסיפי מסנן: Start Date ← <b>is today</b>. הוסיפי מסנן שני: <b>Source</b> (מקור) ← <b>is</b> ← השם של ה Apple Watch שלך, אחרת הצעדים נספרים פעמיים, פעם מהטלפון ופעם מהשעון. מתחתיה הוסיפי פעולה <b>Calculate Statistics</b> (חישוב נתונים סטטיסטיים) ובחרי בה <b>Sum</b> (סכום).</li>
           <li>הוסיפי שוב את אותן שתי פעולות, הפעם עם Type <b>Active Energy</b> (אנרגיה פעילה) ואותו מסנן של היום.</li>
           <li>הוסיפי פעולה <b>Get Contents of URL</b> (קבלת תוכן של כתובת), והדביקי את הכתובת:
             <div class="copy"><code id="s-url">${esc(new URL(API, location.href).href)}</code><button class="btn small" data-copy="s-url">העתקה</button></div>
